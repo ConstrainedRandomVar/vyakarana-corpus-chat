@@ -791,17 +791,22 @@ function normalizeRef(ref) {
 // ===========================================================================
 // TOOL: search_moola — free-text phrase search over the mūla verse text
 // ===========================================================================
-// The stored mūla (v.moola) is in PADACCHEDA form (words split, samāsa members hyphenated),
-// e.g. "आत्मा एव इदम् अग्रे आसीत्". A query typed in either padaccheda ("आत्मा एव इदम्") or a
-// space-collapsed / sandhi'd-spacing form should hit the same verse — so we compare on three
-// tiers and report which one matched:
-//   exact       — substring of the raw mūla (query already in padaccheda spacing)
-//   normalized  — substring after folding away whitespace, daṇḍas, samāsa hyphens & avagraha
-//                 (bridges "इदं सर्वम्" ⇄ "इदंसर्वम्" and hyphenated compounds)
-//   tokens      — every whitespace-token of the query occurs (each as a normalized substring)
-// NOTE: this does NOT bridge VOWEL sandhi across a word-split — a single sandhi'd word like
-// "आत्मैवेदं" (= आत्मा एव इदम्) will not be found in the padaccheda store; query it split, or in
-// padaccheda form. (No sandhi engine here — kept deterministic & fidelity-safe.)
+// The stored mūla (v.moola) is the verse AS PRINTED for most texts — saṃhitā/sandhi form (Gītā 8.3
+// "स्वभावोऽध्यात्ममुच्यते") — and padaccheda (words split, samāsa members hyphenated) for some
+// (the upaniṣads, e.g. "ओम् इति एतत् अक्षरम्"). Tiers, first that matches wins (reported as matchMode):
+//   exact           — substring of the raw mūla
+//   normalized      — substring after folding whitespace, daṇḍas, samāsa hyphens, avagraha, म्≡ं
+//   sandhi          — the shared searchtool/lib/sanskrit-search.js engine (same as search.html): the
+//                     query (pausā or padaccheda, Devanāgarī or ITRANS) is expanded into the surface
+//                     forms sandhi gives it IN the phrase (visarga, vowel sandhi, म्+V, …), so
+//                     "वासुदेवः सर्वम् इति" finds "वासुदेवः सर्वमिति"
+//   tokens          — every whitespace-token occurs somewhere (normalized), any order
+//   spelling        — initial vowel ≡ its mātrā, anusvāra ≡ nasal+virāma, avagraha ignored
+//   sandhi-possible — the engine's WIDE tier: the query's FIRST/LAST sound fused with an unknown
+//                     neighbour word (leading अ elided after ए/ओ or absorbed by a consonant:
+//                     किम्+अध्यात्मम् → किमध्यात्मं). High recall; can over-match (ार्थ in पार्थ for
+//                     अर्थ) — the caller must check the snippet.
+// No sandhi rules live here — they are the shared library's (CLAUDE.md #9e).
 function moolaNorm(s) {
   return String(s == null ? '' : s)
     .replace(/[।॥]+/g, '')       // daṇḍas
@@ -811,6 +816,19 @@ function moolaNorm(s) {
     .replace(/[ँ]/g, 'ं')        // candrabindu → anusvāra (light fold)
     .replace(/\s+/g, '');        // all whitespace
 }
+// shared sandhi engine — repo layout (searchtool/lib) or flat deploy copy (vyakarana-corpus-chat)
+const SS = (() => {
+  for (const p of ['./sanskrit-search.js', '../../lib/sanskrit-search.js']) {
+    try { return require(path.join(__dirname, p)); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+  }
+  throw new Error('corpus-tools: sanskrit-search.js not found (copy searchtool/lib/sanskrit-search.js next to corpus-tools.js)');
+})();
+const moolaBlocks = new WeakMap();   // verse → SS.prepBlock(mūla), built once per verse
+function moolaBlock(v) {
+  let b = moolaBlocks.get(v);
+  if (!b) { b = SS.prepBlock(v.moola || ''); moolaBlocks.set(v, b); }
+  return b;
+}
 function search_moola(c, a) {
   a = a || {};
   const phrase = a.phrase == null ? '' : String(a.phrase);
@@ -818,26 +836,32 @@ function search_moola(c, a) {
   if (!phrase.trim()) return envelope(hits, a);
   const nPhrase = moolaNorm(phrase);
   const tokens = phrase.trim().split(/\s+/).map(moolaNorm).filter(Boolean);
+  const exS = SS.expandQuery(phrase, 'sandhi'), exW = SS.expandQuery(phrase, 'sandhi', true);
+  const mark = s => s.split(SS.M1).join('«').split(SS.M2).join('»');
   for (const v of verses(c, a.text, a.ref_prefix)) {
     const raw = v.moola || '';
-    let mode = null, at = -1;
+    let mode = null, at = -1, ex = null;
     if ((at = raw.indexOf(phrase)) !== -1) mode = 'exact';
     else if (nPhrase && moolaNorm(raw).indexOf(nPhrase) !== -1) mode = 'normalized';
-    else if (tokens.length > 1) {
-      const nraw = moolaNorm(raw);
-      if (tokens.every(t => nraw.indexOf(t) !== -1)) mode = 'tokens';
-    }
-    // tier 4 — spelling-tolerant (initial vowel ≡ its mātrā, anusvāra ≡ nasal+virāma, avagraha ignored) on the raw mūla
-    if (!mode && spellContains(raw, phrase)) mode = 'spelling';
+    else if (SS.matches(moolaBlock(v), exS)) { mode = 'sandhi'; ex = exS; }
+    else if (tokens.length > 1 && tokens.every(t => moolaNorm(raw).indexOf(t) !== -1)) mode = 'tokens';
+    else if (spellContains(raw, phrase)) mode = 'spelling';
+    else if (SS.matches(moolaBlock(v), exW)) { mode = 'sandhi-possible'; ex = exW; }
     if (!mode) continue;
-    // snippet: ±50 chars around the exact match when we have an offset, else the mūla head
-    const snippet = at >= 0
-      ? (at > 50 ? '…' : '') + raw.slice(Math.max(0, at - 50), at + phrase.length + 50) + (at + phrase.length + 50 < raw.length ? '…' : '')
-      : raw.slice(0, 200) + (raw.length > 200 ? '…' : '');
+    // snippet: ±50 chars around an exact match; the engine's «highlighted» span for a sandhi match; else the mūla head
+    let snippet;
+    if (at >= 0) snippet = (at > 50 ? '…' : '') + raw.slice(Math.max(0, at - 50), at + phrase.length + 50) + (at + phrase.length + 50 < raw.length ? '…' : '');
+    else if (ex) snippet = mark(SS.snippet(moolaBlock(v), ex));
+    else snippet = raw.slice(0, 200) + (raw.length > 200 ? '…' : '');
     hits.push(Object.assign(citeVerse(v), { matchMode: mode, snippet, moola: raw }));
   }
-  return envelope(hits, a);
+  // best tier first (stable: corpus order within a tier), so a limit never drops a solid hit for a sandhi-possible one
+  hits.sort((x, y) => MOOLA_TIERS.indexOf(x.matchMode) - MOOLA_TIERS.indexOf(y.matchMode));
+  const res = envelope(hits, a);
+  if (!a.count_only) { res.byMode = {}; for (const h of hits) res.byMode[h.matchMode] = (res.byMode[h.matchMode] || 0) + 1; }
+  return res;
 }
+const MOOLA_TIERS = ['exact', 'normalized', 'sandhi', 'tokens', 'spelling', 'sandhi-possible'];
 
 // ===========================================================================
 // TOOL: corpus_stats — top-level coverage snapshot
@@ -1055,12 +1079,14 @@ const TOOL_SCHEMAS = [
   {
     name: 'search_moola',
     description: 'Free-text phrase search over the mūla (verse text itself) — "which verse says X?". ' +
-      'The mūla is stored in PADACCHEDA form (words split, samāsa members hyphenated), so a query in ' +
-      'either padaccheda ("आत्मा एव इदम्") or space-collapsed form ("इदंसर्वम्") hits the same verse; ' +
-      'each hit reports matchMode (exact | normalized | tokens) plus a snippet and the full mūla. ' +
-      'Covers ALL 14 texts + VS. NOTE: does not bridge vowel-sandhi across a word split — a single ' +
-      'sandhi\'d word like आत्मैवेदं (=आत्मा एव इदम्) must be queried split or in padaccheda form. ' +
-      'A 4th tier, matchMode "spelling", tolerates a word-initial vowel written as a fused mātrā (आ≡ा …), anusvāra ≡ nasal+virāma and avagraha. ' +
+      'SANDHI-AWARE: query in pausā / padaccheda form (Devanāgarī or ITRANS) and it finds the sandhi-joined verse — ' +
+      '"स्वभावः अध्यात्मम् उच्यते" finds Gītā 8.3 स्वभावोऽध्यात्ममुच्यते, "वासुदेवः सर्वम् इति" finds 7.19. ' +
+      'Each hit reports matchMode, best first: exact | normalized (spacing/hyphens/avagraha/म्≡ं folded) | sandhi ' +
+      '(the query\'s own internal sandhi reconstructed) | tokens (all words present, any order) | spelling ' +
+      '(initial vowel ≡ mātrā, anusvāra ≡ nasal+virāma) | sandhi-possible (the query\'s first/last sound fused with a ' +
+      'neighbouring word, e.g. a leading अ elided: किमध्यात्मं, स्वभावोऽध्यात्मम् for अध्यात्म). Hits come best tier first; byMode counts each. sandhi-possible ' +
+      'is high-recall and CAN over-match (ार्थ inside पार्थ for अर्थ): read its snippet (match in «»), and ' +
+      'don\'t count it as a hit without checking. Covers ALL texts + VS. ' +
       'For an exact (text, ref) lookup use get_verse; for grammatical word filters use query_words.',
     parameters: { type: 'object', properties: {
       phrase: { type: 'string', description: 'Devanāgarī phrase to find in the mūla, e.g. "इदं सर्वं यदयमात्मा" or "आत्मा एव इदम्".' },

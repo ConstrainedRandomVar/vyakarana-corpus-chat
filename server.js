@@ -107,6 +107,8 @@ HARD RULES
    say which are real vicāras (saṃśaya / pūrvapakṣa / siddhānta on the topic itself) and which are passing mentions or
    quotations — the score alone does not decide. search_bhasya / search_moola are spelling-tolerant (आनन्द also matches
    the fused ब्रह्मानन्द, सैषानन्दस्य), so don't re-query the mātrā form.
+   search_moola is also SANDHI-AWARE: give the phrase in pausā/padaccheda form; a matchMode "sandhi-possible" hit
+   can be an over-match — check its «snippet» before citing it.
    DISCUSSION ANSWERS (find_discussions): (i) do NOT restrict to one text unless the user asks — rank across every
    text the tool returns (e.g. for ānanda the Taittirīya 2.5–2.9 unit — ānandamaya kośa + ānanda-mīmāṃsā — belongs
    near the top, beside BS 1.1.12–19 and Bṛhad 3.9.28); (ii) before stating a unit's conclusion, READ its
