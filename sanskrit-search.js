@@ -389,6 +389,14 @@
     return transliterateTable(s, V, C, SIGN, KEYS);
   }
 
+  // FORCED-SCHEME converters (the script converter tool-translit.html, 2026-12-06): toDeva above GUESSES the scheme (Devanāgarī
+  // passes through; IAST when a diacritic is present; else ITRANS); these take the scheme as given — same tables, same tokenizer,
+  // same NFC + ISO-15919 ring folding. toDeva itself is unchanged.
+  function romanPrep(s) { return s.normalize('NFC').replace(/[rR]̥̄/g, 'ṝ').replace(/[rR]̥/g, 'ṛ').replace(/[lL]̥̄/g, 'ḹ').replace(/[lL]̥/g, 'ḷ'); }
+  function iastToDeva(s) { return transliterateTable(romanPrep(s).toLowerCase(), V_IAST, C_IAST, SIGN_IAST, KEYS_IAST); }
+  function itransToDeva(s) { return transliterateTable(romanPrep(s), V, C, SIGN, KEYS); }
+  var TABLES = { itrans: { V: V, C: C, SIGN: SIGN }, iast: { V: V_IAST, C: C_IAST, SIGN: SIGN_IAST }, IAST_DIACRITICS: IAST_DIACRITICS };
+
   // ---- highlighting helpers (return sentinel-marked plain text) ----
   function wrap(surface, a, b, noStart, expectedNasal) {
     if (!noStart) a = extendStart(surface, a);
@@ -834,7 +842,7 @@
 
   return {
     normalize: normalize, normMap: normMap, stripSandhi: stripSandhi, matraLead: matraLead, extendEnd: extendEnd, extendStart: extendStart, isCons: isCons,
-    vowelSandhi: vowelSandhi, sandhiJoin: sandhiJoin, sandhiJoinVariants: sandhiJoinVariants, toDeva: toDeva, stemMatch: stemMatch, coMatch: coMatch, rightEdgeVariants: rightEdgeVariants,
+    vowelSandhi: vowelSandhi, sandhiJoin: sandhiJoin, sandhiJoinVariants: sandhiJoinVariants, toDeva: toDeva, iastToDeva: iastToDeva, itransToDeva: itransToDeva, TABLES: TABLES, stemMatch: stemMatch, coMatch: coMatch, rightEdgeVariants: rightEdgeVariants,
     expandQuery: expandQuery, prepBlock: prepBlock, matches: matches, snippet: snippet,
     M1: M1, M2: M2
   };
