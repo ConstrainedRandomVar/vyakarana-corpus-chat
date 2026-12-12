@@ -234,9 +234,11 @@
     if (!a) return b; if (!b) return a;
     if (a.slice(-2) === 'स्') return sandhiJoin(a.slice(0, -2) + 'ः', b, elideAv);
     if (RAVYAYA_BARE_R[a]) return sandhiJoin(a.slice(0, -2) + 'ः', b, elideAv);
-    // a क्विन् final (दृश्, स्पृश्, दिश् — 3.2.58–60, 3.2.59 for दिश्) becomes a velar at the पद end (8.2.62 क्विन्प्रत्ययस्य कुः), then voices
-    // as any क्: दृश्+अञ्चल → दृगञ्चल, दिश्+परिसर → दिक्परिसर, ताद्दृश्… (2026-12-12). श् finals of other words are not touched (8.2.36 व्रश्च… → ष्/ड्).
-    if (/(?:दृ|स्पृ|^दि|[^ा-ौ]दि)श्$/.test(a)) return sandhiJoin(a.slice(0, -2) + 'क्', b, elideAv);
+    // a क्विन् final becomes a velar at the पद end (8.2.62 क्विन्प्रत्ययस्य कुः), then voices as any क्. PRIMARY only for a word ENDING in
+    // -दृश्/-स्पृश् after something (त्यदादिषु दृशोऽनालोचने कञ्च 3.2.60, स्पृशोऽनुदके क्विन् 3.2.58): अन्यादृगिति, भवादृगिति, अमूदृगित्यत्र (Kāśikā/SK),
+    // ईदृगिति, स्वप्नदृक्. A BARE दृश्/स्पृश्/दिश् may be the root's own name (दृशित्येतेषाम् in the vṛttis, 2026-12-13 — the bare rule had turned it
+    // into दृगित्येतेषाम्) or the noun (दृगञ्चल, दिक्परिसर): that form is only a sandhiJoinVariants option. Other श् finals untouched (8.2.36).
+    if (/[ऀ-ॿ](?:दृ|स्पृ)श्$/.test(a)) return sandhiJoin(a.slice(0, -2) + 'क्', b, elideAv);   // a letter before it: «ज्ञा-श्रु-स्मृ-दृश्» (a hyphened list of roots) is not a compound in -दृश्
     var vs = b[0] in IM;
     if (a.endsWith('्')) {
       if (vs) {                                                             // C् + V → (voiced C) + mātrā(V)
@@ -336,6 +338,9 @@
     // अ/आ + ओष्ठ/ओतु in a compound → पररूप ओ (vārttika ओत्वोष्ठयोः समासे वा on 6.1.94): बिम्बोष्ठ beside बिम्बौष्ठ, स्थूलोतु. Prints carry it outside a
     // compound too (इवोष्ठयोः); a variant only. 2026-12-12.
     if (a && b && /^ओ(ष्ठ|तु)/.test(b) && (a.endsWith('ा') || isCons(a[a.length - 1]))) add((a.endsWith('ा') ? a.slice(0, -1) : a) + 'ो' + b.slice(1));
+    // bare दृश्/स्पृश्/दिश् (and prefixed -दिश्): the noun takes क्/ग् (8.2.62 — दृगञ्चल, दिक्परिसर, प्रदिक्), the root's name keeps श् (दृशिति) —
+    // the क् form is offered here, the primary keeps श् (2026-12-13)
+    if (a && b && /^(?:दृ|स्पृ)श्$|दिश्$/.test(a)) add(sandhiJoin(a.slice(0, -2) + 'क्', b));
     // तुक् before छ after a LONG final vowel: optional at a पद end (6.1.76 पदान्ताद्वा: «कुटीच्छाया, कुटीछाया», Kāśikā; SK «लक्ष्मीच्छाया ।
     // लक्ष्मीछाया») — लक्ष्मी+छाया → लक्ष्मीच्छाया beside the primary लक्ष्मीछाया
     if (a && b && b[0] === 'छ' && LONGV(a)) add(a + 'च्' + b);
