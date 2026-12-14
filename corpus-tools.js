@@ -823,10 +823,10 @@ const SS = (() => {
   }
   throw new Error('corpus-tools: sanskrit-search.js not found (copy searchtool/lib/sanskrit-search.js next to corpus-tools.js)');
 })();
-const moolaBlocks = new WeakMap();   // verse → SS.prepBlock(mūla), built once per verse
-function moolaBlock(v) {
-  let b = moolaBlocks.get(v);
-  if (!b) { b = SS.prepBlock(v.moola || ''); moolaBlocks.set(v, b); }
+const moolaBlocks = new Map();   // verse text → SS.prepBlock(text), built once per text
+function moolaBlock(raw) {
+  let b = moolaBlocks.get(raw);
+  if (!b) { b = SS.prepBlock(raw || ''); moolaBlocks.set(raw, b); }
   return b;
 }
 function search_moola(c, a) {
@@ -838,22 +838,28 @@ function search_moola(c, a) {
   const tokens = phrase.trim().split(/\s+/).map(moolaNorm).filter(Boolean);
   const exS = SS.expandQuery(phrase, 'sandhi'), exW = SS.expandQuery(phrase, 'sandhi', true);
   const mark = s => s.split(SS.M1).join('«').split(SS.M2).join('»');
-  for (const v of verses(c, a.text, a.ref_prefix)) {
-    const raw = v.moola || '';
+  const tierOf = raw => {
     let mode = null, at = -1, ex = null;
     if ((at = raw.indexOf(phrase)) !== -1) mode = 'exact';
     else if (nPhrase && moolaNorm(raw).indexOf(nPhrase) !== -1) mode = 'normalized';
-    else if (SS.matches(moolaBlock(v), exS)) { mode = 'sandhi'; ex = exS; }
+    else if (SS.matches(moolaBlock(raw), exS)) { mode = 'sandhi'; ex = exS; }
     else if (tokens.length > 1 && tokens.every(t => moolaNorm(raw).indexOf(t) !== -1)) mode = 'tokens';
     else if (spellContains(raw, phrase)) mode = 'spelling';
-    else if (SS.matches(moolaBlock(v), exW)) { mode = 'sandhi-possible'; ex = exW; }
+    else if (SS.matches(moolaBlock(raw), exW)) { mode = 'sandhi-possible'; ex = exW; }
+    return { mode, at, ex, raw };
+  };
+  for (const v of verses(c, a.text, a.ref_prefix)) {
+    // both the पद-form `moola` and the PRINTED verse (`moolaPrinted`, build_corpus 4c) — the better tier wins
+    let best = tierOf(v.moola || '');
+    if (v.moolaPrinted) { const p = tierOf(v.moolaPrinted); if (p.mode && (!best.mode || MOOLA_TIERS.indexOf(p.mode) < MOOLA_TIERS.indexOf(best.mode))) best = p; }
+    const { mode, at, ex, raw } = best;
     if (!mode) continue;
     // snippet: ±50 chars around an exact match; the engine's «highlighted» span for a sandhi match; else the mūla head
     let snippet;
     if (at >= 0) snippet = (at > 50 ? '…' : '') + raw.slice(Math.max(0, at - 50), at + phrase.length + 50) + (at + phrase.length + 50 < raw.length ? '…' : '');
-    else if (ex) snippet = mark(SS.snippet(moolaBlock(v), ex));
+    else if (ex) snippet = mark(SS.snippet(moolaBlock(raw), ex));
     else snippet = raw.slice(0, 200) + (raw.length > 200 ? '…' : '');
-    hits.push(Object.assign(citeVerse(v), { matchMode: mode, snippet, moola: raw }));
+    hits.push(Object.assign(citeVerse(v), { matchMode: mode, snippet, moola: v.moola || '' }, v.moolaPrinted ? { printed: v.moolaPrinted } : {}));
   }
   // best tier first (stable: corpus order within a tier), so a limit never drops a solid hit for a sandhi-possible one
   hits.sort((x, y) => MOOLA_TIERS.indexOf(x.matchMode) - MOOLA_TIERS.indexOf(y.matchMode));
@@ -1086,7 +1092,8 @@ const TOOL_SCHEMAS = [
       '(initial vowel ≡ mātrā, anusvāra ≡ nasal+virāma) | sandhi-possible (the query\'s first/last sound fused with a ' +
       'neighbouring word, e.g. a leading अ elided: किमध्यात्मं, स्वभावोऽध्यात्मम् for अध्यात्म). Hits come best tier first; byMode counts each. sandhi-possible ' +
       'is high-recall and CAN over-match (ार्थ inside पार्थ for अर्थ): read its snippet (match in «»), and ' +
-      'don\'t count it as a hit without checking. Covers ALL texts + VS. ' +
+      'don\'t count it as a hit without checking. Covers ALL texts + VS. Matches both the पद-split mūla and the PRINTED verse ' +
+      '(a hit carries `printed` where they differ), so a quote of the printed text or a compound in its joined spelling is found. ' +
       'For an exact (text, ref) lookup use get_verse; for grammatical word filters use query_words.',
     parameters: { type: 'object', properties: {
       phrase: { type: 'string', description: 'Devanāgarī phrase to find in the mūla, e.g. "इदं सर्वं यदयमात्मा" or "आत्मा एव इदम्".' },
