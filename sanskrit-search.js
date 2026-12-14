@@ -346,8 +346,16 @@
     if (a && b && b[0] === 'छ' && LONGV(a)) add(a + 'च्' + b);
     // the vyāhṛti स्वर् (r-final) beside the pronoun स्वः (sva): स्वरिति, स्वर्लोकः — a variant only, never the primary
     if (a2 === 'स्वः' && b) { if (b[0] in IM) add('स्वर' + IM[b[0]] + b.slice(1)); else if ('गघङजझञडढणदधनबभमयरलवह'.indexOf(b[0]) >= 0) add('स्वर्' + b); }
+    // visarga before a sibilant that has a hard consonant after it: optionally dropped — vārttika on 8.3.36 «खर्परे शरि वा विसर्गलोपो
+    // वक्तव्यः» (SK: रामस्थाता, हरिस्फुरति; vendored courses/sk_with_bm.json): अन्तः+स्था → अन्तस्था (2026-12-14)
+    var a3 = a && /[क-ह][ा-ौ]?र्$/.test(a) ? a.slice(0, -2) + 'ः' : a2;   // an र्-final (अन्तर्, पुनर्) is a visarga before a hard consonant (8.3.15)
+    if (a3 && /[क-ह][ा-ौ]?ः$/.test(a3) && b && /^[शषस]्[कखचछटठतथपफशषस]/.test(b)) add(a3.slice(0, -1) + b);
+    // a पद-final म् before a stop: the anusvāra (8.3.23 मोऽनुस्वारः, the primary) or the stop's own-class nasal — 8.4.58 अनुस्वारस्य ययि
+    // परसवर्णः, optional at a पद end by 8.4.59 वा पदान्तस्य: किम्+नु → किंनु / किन्नु, अहम्+कारः → अहंकारः / अहङ्कारः, सम्+कल्पः → सङ्कल्पः (2026-12-14)
+    if (a && b && /म्$/.test(a) && HOMORG_NAS[b[0]]) add(a.slice(0, -2) + HOMORG_NAS[b[0]] + '्' + b);
     return out;
   }
+  var HOMORG_NAS = {}; [['ङ', 'कखगघङ'], ['ञ', 'चछजझञ'], ['ण', 'टठडढण'], ['न', 'तथदधन'], ['म', 'पफबभम']].forEach(function (g) { g[1].split('').forEach(function (c) { HOMORG_NAS[c] = g[0]; }); });
 
   // ---- ITRANS → Devanāgarī (user convention: c=च, ch/C=छ, .a=ऽ, ~N=ङ, ~n=ञ, Sh/S=ष, RRi=ृ, M=ं, H=ः) ----
   var V = {
