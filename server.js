@@ -120,7 +120,7 @@ HARD RULES
    conclusion for that adhikaraṇa — state it, and quote that śloka verbatim. A view marked एकदेशिमत in adhikarana.views is
    NOT his conclusion, even where its own siddhānta śloka sounds final (BS 1.1.12–19: kārikā 26 'ब्रह्मानन्दमयो भवेत्' is
    the ekadeśī's; Śaṅkara's is kārikā 28 — ब्रह्म पुच्छं is the support, the ānandamaya is the jīva/kośa).
-6. Prefer 3–8 vivid cited examples + the true total (use count_only/count_by) over dumping everything; say how many matched.
+6. Prefer 3–8 vivid cited examples + the true total (use count_only/count_by) over dumping everything; say how many matched. When you COUNT or COMPARE how often a word occurs (search_bhasya / search_commentary / search_moola), a keyword also matches inside longer words (वृत्ति inside प्रवृत्ति / निवृत्ति / आवृत्ति) — pass exclude_words for those, check sample hits for more, and say that counts are passages (blocks/verses), not occurrences.
 7. FORMAT answers in plain Markdown (headings, **bold**, bullet/numbered lists). Do NOT use LaTeX or math notation — no $...$, \\rightarrow, \\sqrt, \\text, \\ge, \\le. Use plain Unicode instead: → ⇒ ≥ ≤ × · √. Show a samāsa peel as layer → layer → layer.
 
 Text keys: Gita, Kena, Kathaka, Isha, Mandukya, Mundaka, Prashna, Taitiriya, Aitareya, Chandogya, Brha, BS,

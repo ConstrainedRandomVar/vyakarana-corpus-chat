@@ -102,6 +102,38 @@ function spellCount(hay, query) {
   return m ? m.length : 0;
 }
 const spellContains = (hay, query) => spellCount(hay, query) > 0;
+// EXCLUDE WORDS (search_bhasya, search_commentary, search_moola — 2026-12-18): a keyword is also found INSIDE longer
+// words — वृत्ति inside प्रवृत्ति / निवृत्ति / आवृत्ति (and समानप्रत्ययावृत्ति, since आ also matches its mātrā). So a
+// "how often does X occur" answer can be mostly other words (Gītā bhāṣya: 50 passages for वृत्ति, but 29 of them
+// प्रवृत्ति). `exclude_words` drops each keyword match that lies wholly inside a match of an excluded word (same
+// spelling-tolerant matching); a passage is a hit only if ≥1 match survives. Each result reports how many matches
+// were dropped, so the caller sees what the exclusion did.
+function excludeList(a) {
+  const x = a && a.exclude_words;
+  if (x == null || x === '') return null;
+  const arr = (Array.isArray(x) ? x : String(x).split(',')).map(s => spellFold(s).trim()).filter(Boolean);
+  return arr.length ? arr : null;
+}
+function reMatches(re, s) {
+  const out = []; re.lastIndex = 0; let m;
+  while ((m = re.exec(s))) { out.push([m.index, m.index + m[0].length]); if (!m[0].length) re.lastIndex++; }
+  return out;
+}
+// → { n: surviving matches, dropped: matches inside an excluded word }
+function spellCountExcl(hay, query, exclude) {
+  if (hay == null || query == null || !String(query).trim()) return { n: 0, dropped: 0 };
+  if (!exclude) return { n: spellCount(hay, query), dropped: 0 };
+  const h = spellFold(hay);
+  const spans = [];
+  for (const w of exclude) spans.push(...reMatches(spellRegex(w), h));
+  let n = 0, dropped = 0;
+  for (const [s, e] of reMatches(spellRegex(query), h)) {
+    if (spans.some(([a, b]) => s >= a && e <= b)) dropped++; else n++;
+  }
+  return { n, dropped };
+}
+const EXCLUDE_WORDS_SCHEMA = { type: 'array', items: { type: 'string' }, description: 'Devanāgarī words whose matches do NOT count as the keyword, because the keyword is only a part of them — e.g. keyword वृत्ति with ["प्रवृत्ति","निवृत्ति","आवृत्ति","अनुवृत्ति","व्यावृत्ति"], keyword सुख with ["सुखदुःख"]. A passage is returned only if ≥1 match lies outside every excluded word. The result reports `excluded.droppedMatches`. Use this whenever you COUNT or COMPARE how often a word occurs; check sample hits for other unwanted longer words and add them.' };
+function excludedReport(exclude, dropped) { return exclude ? { words: exclude, droppedMatches: dropped } : undefined; }
 // DHĀTU KEYS: roots are stored bare for Gītā/VS ("कृ") but in the gloss-card form elsewhere ("√कृ डुकृञ् करणे 08USA",
 // "प्र-√नम् णमँ प्रह्वत्वे शब्दे च 01PSA + क्त → प्रणत"). Match on the bare root ("कृ"), the upasarga form ("प्र-नम्"), the
 // dhātupāṭha form ("डुकृञ्") or the facet label; a leading √ in the query is ignored. (2026-10-26)
@@ -403,6 +435,9 @@ function find_virodha(c, a) {
 function search_bhasya(c, a) {
   a = a || {};
   const hits = [];
+  const excl = excludeList(a);
+  let dropped = 0;
+  const has = s => spellCountExcl(s, a.keyword, excl).n > 0;
   for (const v of verses(c, a.text, a.ref_prefix)) {
     for (const b of (v.bhasya || [])) {
       // role filter: keep spans of that role; keyword filter within (or whole text)
@@ -410,15 +445,16 @@ function search_bhasya(c, a) {
       if (a.role) spans = spans.filter(s => s.role === a.role);
       if (a.role && !spans.length) continue;
       if (a.keyword) {
-        const inSpans = spans.filter(s => spellContains(s.text, a.keyword));
-        const inFull = spellContains(b.text, a.keyword);
+        const inSpans = spans.filter(s => has(s.text));
+        const full = spellCountExcl(b.text, a.keyword, excl);
+        dropped += full.dropped;
         if (a.role) { if (!inSpans.length) continue; spans = inSpans; }
-        else if (!inFull) continue;
+        else if (!full.n) continue;
       }
       hits.push(Object.assign(citeVerse(v), {
         variant: b.variant || null,
         matchedSpans: (a.role || a.keyword)
-          ? spans.filter(s => !a.keyword || spellContains(s.text, a.keyword))
+          ? spans.filter(s => !a.keyword || has(s.text))
                  .map(s => ({ role: s.role, text: s.text })).slice(0, 20)
           : undefined,
         roleCounts: b.spans.reduce((m, s) => (m[s.role] = (m[s.role] || 0) + 1, m), {}),
@@ -426,7 +462,9 @@ function search_bhasya(c, a) {
       }));
     }
   }
-  return envelope(hits, a);
+  const res = envelope(hits, a);
+  if (excl) res.excluded = excludedReport(excl, dropped);
+  return res;
 }
 
 // ===========================================================================
@@ -626,8 +664,11 @@ function search_commentary(c, a) {
   if (!a.keyword || !String(a.keyword).trim()) return { error: 'search_commentary needs keyword' };
   const R = commentaryRows(c, a); if (!R) return NO_COMMENTARY;
   const hits = [];
+  const excl = excludeList(a);
+  let dropped = 0;
   for (const [w, x, r, layer, t] of R.rows) {
-    const text = spellFold(t); const n = spellCount(text, a.keyword); if (!n) continue;
+    const text = spellFold(t); const cx = spellCountExcl(text, a.keyword, excl); dropped += cx.dropped;
+    const n = cx.n; if (!n) continue;
     const wk = R.C.works[w] || {};
     const win = excerptWindows(text, [a.keyword]).slice(0, 2).map(e => e.text.length > 320 ? e.text.slice(0, 320) + '…' : e.text);
     hits.push({ work: w, title: wk.title, layer, text: x, ref: r, occurrences: n, excerpts: win,
@@ -635,9 +676,12 @@ function search_commentary(c, a) {
   }
   if (a.count_by_work) {
     const m = {}; for (const h of hits) m[h.work] = (m[h.work] || 0) + h.occurrences;
-    return { count: hits.length, byWork: Object.entries(m).sort((x, y) => y[1] - x[1]).map(([work, occurrences]) => ({ work, title: (R.C.works[work] || {}).title, occurrences })) };
+    return { count: hits.length, byWork: Object.entries(m).sort((x, y) => y[1] - x[1]).map(([work, occurrences]) => ({ work, title: (R.C.works[work] || {}).title, occurrences })),
+      ...(excl ? { excluded: excludedReport(excl, dropped) } : {}) };
   }
-  return envelope(hits, a);
+  const res = envelope(hits, a);
+  if (excl) res.excluded = excludedReport(excl, dropped);
+  return res;
 }
 function get_commentary(c, a) {
   a = a || {};
@@ -834,6 +878,8 @@ function search_moola(c, a) {
   const phrase = a.phrase == null ? '' : String(a.phrase);
   const hits = [];
   if (!phrase.trim()) return envelope(hits, a);
+  const excl = excludeList(a);
+  let dropped = 0;
   const nPhrase = moolaNorm(phrase);
   const tokens = phrase.trim().split(/\s+/).map(moolaNorm).filter(Boolean);
   const exS = SS.expandQuery(phrase, 'sandhi'), exW = SS.expandQuery(phrase, 'sandhi', true);
@@ -854,6 +900,13 @@ function search_moola(c, a) {
     if (v.moolaPrinted) { const p = tierOf(v.moolaPrinted); if (p.mode && (!best.mode || MOOLA_TIERS.indexOf(p.mode) < MOOLA_TIERS.indexOf(best.mode))) best = p; }
     const { mode, at, ex, raw } = best;
     if (!mode) continue;
+    // exclude_words: keep the verse only if the phrase occurs (spelling level) outside every excluded word, in the
+    // पद form or the printed form. A sandhi-tier-only hit has no such occurrence, so it is dropped too.
+    if (excl) {
+      const m = spellCountExcl(v.moola || '', phrase, excl), p = spellCountExcl(v.moolaPrinted || '', phrase, excl);
+      dropped += Math.max(m.dropped, p.dropped);
+      if (!m.n && !p.n) continue;
+    }
     // snippet: ±50 chars around an exact match; the engine's «highlighted» span for a sandhi match; else the mūla head
     let snippet;
     if (at >= 0) snippet = (at > 50 ? '…' : '') + raw.slice(Math.max(0, at - 50), at + phrase.length + 50) + (at + phrase.length + 50 < raw.length ? '…' : '');
@@ -865,6 +918,7 @@ function search_moola(c, a) {
   hits.sort((x, y) => MOOLA_TIERS.indexOf(x.matchMode) - MOOLA_TIERS.indexOf(y.matchMode));
   const res = envelope(hits, a);
   if (!a.count_only) { res.byMode = {}; for (const h of hits) res.byMode[h.matchMode] = (res.byMode[h.matchMode] || 0) + 1; }
+  if (excl) res.excluded = excludedReport(excl, dropped);
   return res;
 }
 const MOOLA_TIERS = ['exact', 'normalized', 'sandhi', 'tokens', 'spelling', 'sandhi-possible'];
@@ -1013,7 +1067,8 @@ const TOOL_SCHEMAS = [
     parameters: { type: 'object', properties: {
       keyword: { type: 'string', description: 'Devanāgarī keyword to find in the bhāṣya. Spelling-tolerant: a word-initial vowel also matches its fused mātrā form (आनन्द finds ब्रह्मानन्द, सैषानन्दस्य; only when ≥3 letters follow, so इति stays exact), anusvāra ≡ nasal+virāma, avagraha ignored. To find DISCUSSIONS of a topic use find_discussions.' },
       role: { type: 'string', description: 'restrict to spans of this rhetorical role.' },
-      text: { type: 'string' }, limit: { type: 'integer' }, count_only: { type: 'boolean' },
+      exclude_words: EXCLUDE_WORDS_SCHEMA,
+      text: { type: 'string' }, limit: { type: 'integer' }, count_only: { type: 'boolean', description: 'return only the number of matching PASSAGES (one per verse\'s bhāṣya block), not occurrences.' },
     } },
   },
   {
@@ -1067,6 +1122,7 @@ const TOOL_SCHEMAS = [
       limit: { type: 'integer', description: 'max hits (default 50; -1 = all).' },
       count_only: { type: 'boolean', description: 'return only the number of matching blocks.' },
       count_by_work: { type: 'boolean', description: 'return occurrences per work (which commentaries discuss this most).' },
+      exclude_words: EXCLUDE_WORDS_SCHEMA,
     }, required: ['keyword'] },
   },
   {
@@ -1101,6 +1157,7 @@ const TOOL_SCHEMAS = [
       ref_prefix: { type: 'string', description: 'Restrict to a chapter/division by ref prefix, e.g. "2.4".' },
       limit: { type: 'integer', description: 'max hits (default 50; -1 = all).' },
       count_only: { type: 'boolean', description: 'return only the count.' },
+      exclude_words: Object.assign({}, EXCLUDE_WORDS_SCHEMA, { description: EXCLUDE_WORDS_SCHEMA.description + ' In the mūla, a verse whose only match is a sandhi-tier one (no spelling-level occurrence) is dropped when exclude_words is set.' }),
     }, required: ['phrase'] },
   },
   {
