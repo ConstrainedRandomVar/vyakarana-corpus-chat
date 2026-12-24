@@ -1132,7 +1132,7 @@ const TOOL_SCHEMAS = [
       'Śrīdharī, Madhusūdanī, …). Text per work is capped at max_chars (default 4000; truncated=true when cut). The bhāṣya itself ' +
       'comes from get_verse.',
     parameters: { type: 'object', properties: {
-      text: { type: 'string', description: 'base text key, e.g. BS, Gita, Brha, Taitiriya, Shveta, Kaivalya, PD, AB, UPS, SAD, DDV, RG, AM.' },
+      text: { type: 'string', description: 'base text key, e.g. BS, Gita, Brha, Taitiriya, Shveta, Kaivalya, PD, AB, UPS, SAD, DDV, RG, AM, RH, AP, HM.' },
       ref: { type: 'string', description: 'exact ref, e.g. "1.1.19", "2.47", "3.9.28".' },
       work: { type: 'string', description: 'optional: only this work id.' },
       max_chars: { type: 'integer', description: 'cap per work (default 4000).' },

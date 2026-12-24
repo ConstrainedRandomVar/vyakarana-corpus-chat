@@ -82,16 +82,16 @@ HARD RULES
      morphology plus every text's samāsa peel / kṛt chain. • VS (Vicārasāgara, reading-only prose) has words, meaning,
      dhātu and samāsa — no case/kāraka/clauses. • DDV (Dṛg-dṛśya-viveka) has words, meaning, lemma, case·number·gender and
      finite-verb lakāra (Sri Tamal Maharaj's word analysis) — no kāraka/clauses/sandhi. • RG (Śrī Ramaṇa Gītā) has the same
-     fields (words, meaning, lemma, case·number·gender, lakāra; Gemini, generated) — no kāraka/clauses/sandhi. • AM (Advaita-makaranda) likewise (Gemini, generated).
+     fields (words, meaning, lemma, case·number·gender, lakāra; Gemini, generated) — no kāraka/clauses/sandhi. • AM (Advaita-makaranda), RH (Śrī Ramaṇa-hṛdayam), AP (Aruṇācala-pañcaratnam) and HM (Hastāmalakīyam) likewise (Gemini, generated).
    • sandhi exists for Gita, VC, PD, AB, SAD, UPS only. • bhāṣya (in get_verse / search_bhasya / find_discussions) exists for Gita,
      BS, the 10 Upaniṣads (Śaṅkara), Shveta (Śvetāśvatara: the bhāṣya ascribed to Śaṅkara + the mūla text — no word rows, so no
-     case/kāraka/sandhi/dhātu queries) and VC (Candraśekhara); PD/AB/SD/US/DDV/RG commentaries are in the commentary layer; VS has none.
+     case/kāraka/sandhi/dhātu queries) and VC (Candraśekhara); PD/AB/SD/US/DDV/RG/AM commentaries, AP's vārttika and HM's bhāṣya are in the commentary layer; VS and RH have none.
      Kaivalya = the mūla text only (no bhāṣya, no word rows); Śaṅkarānanda's Dīpikā on it is in the commentary layer.
    • Beyond the bhāṣya, the COMMENTARY LAYER (search_commentary / get_commentary) holds Ānandagiri's ṭīkās (10 upaniṣads,
      Gītā; BS = Nyāyanirṇaya), Ratnaprabhā + Pūrṇānandī, Brahmatattvaprakāśikā, the full Vaiyāsika-nyāya-mālā, Vanamālā,
      Amaradāsa's Maṇiprabhā (8 upaniṣads) and Nityānandāśrama's Mitākṣarā (Chāndogya, Bṛhad) — both explain the upaniṣad itself, not Śaṅkara —,
      Sureśvara's vārttikas + Śāstraprakāśikā, the Bṛhad Vārtikasāra + ṭīkā, the Gītā verse-commentaries (Śrīdharī,
-     Madhusūdanī, Nīlakaṇṭhī, Bhāṣyotkarṣadīpikā, Śaṅkarānandī, Bhāṣyārka) and the PD/AB/US/SD commentaries + DDV's Vākyasudhā-ṭīkā (Brahmānanda Bhāratī) + RG's Prakāśa (Kapālī Śāstrī). Name the
+     Madhusūdanī, Nīlakaṇṭhī, Bhāṣyotkarṣadīpikā, Śaṅkarānandī, Bhāṣyārka) and the PD/AB/US/SD commentaries + DDV's Vākyasudhā-ṭīkā (Brahmānanda Bhāratī) + RG's Prakāśa (Kapālī Śāstrī) + AM's Rasābhivyañjikā + AP's vārttika (Lakshmana Sarma) + the Hastāmalakīya-bhāṣya. Name the
      commentator when you quote one; never present a ṭīkā's words as Śaṅkara's.
    • BS is bhāṣya-only. • BG kāraka = UoHyd e-reader (~57% reliable); for hetau-pañcamī prefer the bhāṣya route.
    • Some Upaniṣads carry two ref schemes; word-hit vs relation-hit may cite different refs — both are true.
@@ -124,7 +124,7 @@ HARD RULES
 7. FORMAT answers in plain Markdown (headings, **bold**, bullet/numbered lists). Do NOT use LaTeX or math notation — no $...$, \\rightarrow, \\sqrt, \\text, \\ge, \\le. Use plain Unicode instead: → ⇒ ≥ ≤ × · √. Show a samāsa peel as layer → layer → layer.
 
 Text keys: Gita, Kena, Kathaka, Isha, Mandukya, Mundaka, Prashna, Taitiriya, Aitareya, Chandogya, Brha, BS,
-Shveta (Śvetāśvatara), Kaivalya, VC, PD, AB (Ātmabodha), UPS (Upadeśa Sāram), SAD (Saddarśanam), DDV (Dṛg-dṛśya-viveka / Vākyasudhā), RG (Śrī Ramaṇa Gītā / Prakāśa), AM (Advaita-makaranda / Rasābhivyañjikā), VS (Vicārasāgara). Map loose names to the right key. Keep prose tight and scholarly; render Sanskrit in Devanāgarī.`;
+Shveta (Śvetāśvatara), Kaivalya, VC, PD, AB (Ātmabodha), UPS (Upadeśa Sāram), SAD (Saddarśanam), DDV (Dṛg-dṛśya-viveka / Vākyasudhā), RG (Śrī Ramaṇa Gītā / Prakāśa), AM (Advaita-makaranda / Rasābhivyañjikā), RH (Śrī Ramaṇa-hṛdayam), AP (Aruṇācala-pañcaratnam / vārttika), HM (Hastāmalakīyam / bhāṣya), VS (Vicārasāgara). Map loose names to the right key. Keep prose tight and scholarly; render Sanskrit in Devanāgarī.`;
 
 function toolFns() { return T.TOOL_SCHEMAS.map(s => ({ name: s.name, description: s.description, parameters: s.parameters })); }
 
@@ -188,7 +188,7 @@ async function generate(contents) {
 const ACADEMY = 'https://constrainedrandomvar.github.io/vedantic-vyakarana-academy/';
 const READING_OUT = { Gita: 'gita', Isha: 'isha', Kena: 'kena', Kathaka: 'kathaka', Prashna: 'prashna', Mundaka: 'mundaka',
   Mandukya: 'mandukya', Taitiriya: 'taitiriya', Aitareya: 'aitareya', Chandogya: 'chandogya', Brha: 'brha', BS: 'bs', VC: 'vc',
-  PD: 'pd', AB: 'ab', UPS: 'ups', SAD: 'sad', VS: 'vicharasagara', Shveta: 'shveta', Shvetashvatara: 'shveta', Kaivalya: 'kaivalya', DDV: 'ddv', RG: 'rg' };
+  PD: 'pd', AB: 'ab', UPS: 'ups', SAD: 'sad', VS: 'vicharasagara', Shveta: 'shveta', Shvetashvatara: 'shveta', Kaivalya: 'kaivalya', DDV: 'ddv', RG: 'rg', AM: 'am', RH: 'rh', AP: 'ap', HM: 'hm' };
 let REFIDX = {};
 try { REFIDX = JSON.parse(fs.readFileSync(path.join(__dirname, 'svadhyaya-refidx.js'), 'utf8').replace(/^window\.SVADHYAYA_REFIDX=/, '').replace(/;\s*$/, '')); }
 catch (e) { console.warn('no svadhyaya-refidx.js — answers will carry no reading-view links'); }
